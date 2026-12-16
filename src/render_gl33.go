@@ -2593,6 +2593,10 @@ func (r *Renderer_GL33) NewWorkerThread() bool {
 }
 
 func (r *Renderer_GL33) SetVSync(interval int) {
+	if gvGLSwapInterval != nil {
+		gvGLSwapInterval(interval)
+		return
+	}
 	sdl.GLSetSwapInterval(interval)
 }
 

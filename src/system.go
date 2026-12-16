@@ -438,7 +438,9 @@ func (s *System) init(w, h int32) *lua.LState {
 	_, forceWindowed := s.cmdFlags["-windowed"]
 	s.window.fullscreen = s.cfg.Video.Fullscreen && !forceWindowed
 
-	if strings.HasPrefix(renderName, "OpenGL") {
+	if strings.HasPrefix(renderName, "OpenGL") && gvGLCreate != nil {
+		chk(gvGLCreate(s.window.Window))
+	} else if strings.HasPrefix(renderName, "OpenGL") {
 		if ctx, err := s.window.GLCreateContext(); err != nil {
 			panic(fmt.Sprintf("Could not initialize context :( Reason? %s", err))
 		} else {

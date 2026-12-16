@@ -127,6 +127,9 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 			windowFlags |= sdl.WINDOW_BORDERLESS
 		}
 
+		if gvXbox {
+			windowFlags &^= sdl.WINDOW_OPENGL // Game Vault (Xbox): the host makes the OpenGL context
+		}
 		window, err = sdl.CreateWindow(s.cfg.Config.WindowTitle, x, y, w2, h2, windowFlags)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create window: %w", err)
@@ -170,6 +173,10 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 }
 
 func (w *Window) SwapBuffers() {
+	if gvGLSwap != nil {
+		gvGLSwap()
+		return
+	}
 	w.Window.GLSwap()
 }
 
@@ -287,7 +294,11 @@ func (w *Window) toggleFullscreen() {
 		sdl.ShowCursor(sdl.DISABLE)
 	}
 	if sys.cfg.Video.VSync != -1 {
-		sdl.GLSetSwapInterval(sys.cfg.Video.VSync)
+		if gvGLSwapInterval != nil {
+			gvGLSwapInterval(sys.cfg.Video.VSync)
+		} else {
+			sdl.GLSetSwapInterval(sys.cfg.Video.VSync)
+		}
 	}
 	w.fullscreen = !w.fullscreen
 }

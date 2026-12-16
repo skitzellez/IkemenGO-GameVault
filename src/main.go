@@ -364,6 +364,9 @@ Debug Options:
 // Exit program without any errors
 func handleExit() {
 	sys.shutdown()
+	if gvBeforeExit != nil {
+		gvBeforeExit()
+	}
 	os.Exit(0)
 }
 
@@ -459,5 +462,8 @@ func handlePanic(r interface{}) {
 
 	// Cleanup and exit
 	sys.shutdown()
+	if gvBeforeExit != nil {
+		gvBeforeExit()
+	}
 	os.Exit(1)
 }
