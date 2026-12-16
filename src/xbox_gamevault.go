@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"time"
 	"unsafe"
 
 	"github.com/veandco/go-sdl2/sdl"
@@ -49,7 +50,47 @@ func IkemenXboxMain(gameDir *C.char, host *C.GvIkemenHost) C.int {
 	}
 	gvGLSwap = func() { C.gv_gl_swap() }
 	gvGLSwapInterval = func(n int) { C.gv_gl_interval(C.int(n)) }
-	gvBeforeExit = func() { C.gv_back() }
+	gvAudioOpen = func(rate int) error {
+		if C.gv_audio_open(C.int(rate)) == 0 {
+			return errors.New("the Xbox sound (XAudio2) could not start")
+		}
+		return nil
+	}
+	gvAudioQueued = func() uint32 { return uint32(C.gv_audio_queued()) }
+	gvAudioQueue = func(b []byte) {
+		if len(b) > 0 {
+			C.gv_audio_queue(unsafe.Pointer(&b[0]), C.uint(len(b)))
+		}
+	}
+	var comboSince time.Time
+	testQuit := filepath.Join(os.Getenv("GV_LOCAL"), "gvtest_quit.txt")
+	gvFrame = func() {
+		// Menu + LB + RB held 2 s: back to Game Vault (the same combo in every Game Vault emulator)
+		held := false
+		for _, st := range input.controllerstate {
+			if st != nil && st.Buttons[sdl.CONTROLLER_BUTTON_START] != 0 &&
+				st.Buttons[sdl.CONTROLLER_BUTTON_LEFTSHOULDER] != 0 && st.Buttons[sdl.CONTROLLER_BUTTON_RIGHTSHOULDER] != 0 {
+				held = true
+			}
+		}
+		if !held {
+			comboSince = time.Time{}
+		} else if comboSince.IsZero() {
+			comboSince = time.Now()
+		}
+		quit := held && time.Since(comboSince) >= 2*time.Second
+		// console test: LocalState\Ikemen\gvtest_quit.txt does the same
+		if !quit && sys.frameCounter%60 == 0 && os.Getenv("GV_LOCAL") != "" {
+			if _, err := os.Stat(testQuit); err == nil {
+				os.Remove(testQuit)
+				quit = true
+			}
+		}
+		if quit {
+			gvLog("ikemen: back to Game Vault (Menu + LB + RB)")
+			handleExit()
+		}
+	}
 	dir := C.GoString(gameDir)
 	if err := os.Chdir(dir); err != nil {
 		gvLog("ikemen: cannot open the game folder " + dir + ": " + err.Error())
@@ -60,7 +101,6 @@ func IkemenXboxMain(gameDir *C.char, host *C.GvIkemenHost) C.int {
 	os.Args = []string{"Ikemen_GO.exe"}
 	realMain()
 	gvLog("ikemen: main returned")
-	gvBeforeExit()
 	return 0
 }
 

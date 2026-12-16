@@ -484,6 +484,9 @@ func (w *Window) pollEvents() {
 			}
 		}
 	}
+	if gvFrame != nil {
+		gvFrame()
+	}
 }
 
 func (w *Window) shouldClose() bool {

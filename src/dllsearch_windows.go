@@ -1,5 +1,5 @@
 // dllsearch_windows.go
-//go:build windows
+//go:build windows && !gvxbox
 
 package main
 

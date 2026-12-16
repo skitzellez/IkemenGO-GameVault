@@ -52,14 +52,22 @@ func (s *SDLSpeaker) Init(sampleRate beep.SampleRate, bufferSize int) error {
 		Samples:  uint16(bufferSize),
 	}
 
-	dev, err := sdl.OpenAudioDevice("", false, &spec, nil, 0)
-	if err != nil {
-		return err
-	}
+	if gvAudioOpen != nil {
+		// Game Vault (Xbox): the host plays the sound (XAudio2); SDL's sound output hangs in an Xbox app
+		if err := gvAudioOpen(int(s.sampleRate)); err != nil {
+			return err
+		}
+		s.dev = 1
+	} else {
+		dev, err := sdl.OpenAudioDevice("", false, &spec, nil, 0)
+		if err != nil {
+			return err
+		}
 
-	s.dev = dev
-	sdl.ClearQueuedAudio(s.dev)
-	sdl.PauseAudioDevice(s.dev, false)
+		s.dev = dev
+		sdl.ClearQueuedAudio(s.dev)
+		sdl.PauseAudioDevice(s.dev, false)
+	}
 
 	// Start the audio pushing thread
 	SafeGo(func() {
@@ -78,7 +86,13 @@ func (s *SDLSpeaker) FillAudio() {
 	}
 
 	// Only queue if SDL needs data
-	if sdl.GetQueuedAudioSize(s.dev) > uint32(s.bufferSize*4) {
+	queued := uint32(0)
+	if gvAudioQueued != nil {
+		queued = gvAudioQueued()
+	} else {
+		queued = sdl.GetQueuedAudioSize(s.dev)
+	}
+	if queued > uint32(s.bufferSize*4) {
 		return
 	}
 
@@ -103,6 +117,10 @@ func (s *SDLSpeaker) FillAudio() {
 		buf[i*4+3] = byte(r >> 8)
 	}
 
+	if gvAudioQueue != nil {
+		gvAudioQueue(buf[:n*4])
+		return
+	}
 	sdl.QueueAudio(s.dev, buf)
 }
 
@@ -116,7 +134,7 @@ func (s *SDLSpeaker) Lock()   { s.mu.Lock() }
 func (s *SDLSpeaker) Unlock() { s.mu.Unlock() }
 
 func (s *SDLSpeaker) Close() {
-	if s.dev != 0 {
+	if s.dev != 0 && gvAudioOpen == nil {
 		sdl.CloseAudioDevice(s.dev)
 	}
 }

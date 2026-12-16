@@ -364,14 +364,18 @@ Debug Options:
 // Exit program without any errors
 func handleExit() {
 	sys.shutdown()
-	if gvBeforeExit != nil {
-		gvBeforeExit()
+	if gvXbox {
+		// the Xbox host app opens Game Vault after realMain returns, so leave through it instead of exiting here
+		panic(gvQuitSignal{})
 	}
 	os.Exit(0)
 }
 
 // Always attempt to show and log error messages when crashing
 func handlePanic(r interface{}) {
+	if _, ok := r.(gvQuitSignal); ok {
+		return
+	}
 	// System snapshot
 	now := time.Now()
 	var mem runtime.MemStats
@@ -462,8 +466,8 @@ func handlePanic(r interface{}) {
 
 	// Cleanup and exit
 	sys.shutdown()
-	if gvBeforeExit != nil {
-		gvBeforeExit()
+	if gvXbox {
+		return // back through the Xbox host app, which opens Game Vault
 	}
 	os.Exit(1)
 }

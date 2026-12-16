@@ -8,10 +8,16 @@ package main
 
 import "github.com/veandco/go-sdl2/sdl"
 
+// handleExit's way out on the Xbox: realMain's recover returns, and the host app opens Game Vault
+type gvQuitSignal struct{}
+
 var (
 	gvXbox           bool                   // the Xbox build: the window is made without SDL's OpenGL
 	gvGLCreate       func(*sdl.Window) error // makes the window's OpenGL context and makes it current
 	gvGLSwap         func()                 // shows the frame
 	gvGLSwapInterval func(int)              // vsync
-	gvBeforeExit     func()                 // the host goes back to Game Vault before the app ends
+	gvAudioOpen      func(rate int) error   // the host plays the sound (XAudio2): 16-bit stereo
+	gvAudioQueued    func() uint32          // bytes queued and not played yet
+	gvAudioQueue     func([]byte)           // more sound
+	gvFrame          func()                 // once a frame, after the controllers were read
 )

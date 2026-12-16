@@ -17,4 +17,7 @@ void gv_gl_swap(void) { if (g_host.gl_swap) g_host.gl_swap(); }
 void gv_gl_interval(int interval) { if (g_host.gl_interval) g_host.gl_interval(interval); }
 void gv_back(void) { if (g_host.back) g_host.back(); }
 void gv_log(const char* line) { if (g_host.log) g_host.log(line); }
+int gv_audio_open(int rate) { return g_host.audio_open ? g_host.audio_open(rate) : 0; }
+unsigned gv_audio_queued(void) { return g_host.audio_queued ? g_host.audio_queued() : 0; }
+void gv_audio_queue(const void* data, unsigned bytes) { if (g_host.audio_queue) g_host.audio_queue(data, bytes); }
 #endif
