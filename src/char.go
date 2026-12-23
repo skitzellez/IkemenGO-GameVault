@@ -2997,14 +2997,19 @@ func (p *Projectile) update() {
 		// Check if timer has expired or boundaries were reached
 		if p.status == ProjActive {
 			bounds := p.ownerBounds()
-			edgeLeft, edgeRight := bounds.X.effective(sys.xmin, sys.xmax)
+			edgeLeft, edgeRight := sys.xmin-sys.screenleft(), sys.xmax+sys.screenright()
+			if bounds.X.Enabled && !bounds.X.CameraBound {
+				edgeLeft, edgeRight = bounds.X.Min, bounds.X.Max
+			}
+			// Stage bounds always use the custom range when enabled
+			stageLeft, stageRight := bounds.X.values(sys.cam.XMin, sys.cam.XMax)
 			ztop, zbottom := bounds.depthLimits()
 			if p.removetime == 0 ||
 				p.removetime <= -2 && (p.anim == nil || p.anim.loopend) ||
-				p.pos[0] < (edgeLeft-sys.screenleft())/p.localscl-float32(p.edgebound) ||
-				p.pos[0] > (edgeRight+sys.screenright())/p.localscl+float32(p.edgebound) ||
-				p.velocity[0]*p.facing < 0 && p.pos[0] < sys.cam.XMin/p.localscl-float32(p.stagebound) ||
-				p.velocity[0]*p.facing > 0 && p.pos[0] > sys.cam.XMax/p.localscl+float32(p.stagebound) ||
+				p.pos[0] < edgeLeft/p.localscl-float32(p.edgebound) ||
+				p.pos[0] > edgeRight/p.localscl+float32(p.edgebound) ||
+				p.velocity[0]*p.facing < 0 && p.pos[0] < stageLeft/p.localscl-float32(p.stagebound) ||
+				p.velocity[0]*p.facing > 0 && p.pos[0] > stageRight/p.localscl+float32(p.stagebound) ||
 				p.velocity[1] > 0 && p.pos[1] > float32(p.heightbound[1]) ||
 				p.velocity[1] < 0 && p.pos[1] < float32(p.heightbound[0]) ||
 				p.pos[2] < (ztop/p.localscl-float32(p.depthbound)) ||
@@ -5981,7 +5986,8 @@ func (c *Char) backEdgeDist() float32 {
 }
 
 func (c *Char) bottomEdge() float32 {
-	return sys.cam.ScreenPos[1]/c.localscl + c.gameHeight()
+	cam := sys.battleCamera()
+	return cam.ScreenPos[1]/c.localscl + c.screenHeight()/cam.Scale
 }
 
 func (c *Char) botBoundBodyDist() float32 {
@@ -6283,13 +6289,14 @@ func (c *Char) jugglePoints(id int32) int32 {
 }
 
 func (c *Char) leftEdge() float32 {
+	cam := sys.battleCamera()
 	if c.customBounds.X.Enabled {
-		cameraLeft := sys.cam.ScreenPos[0]
-		cameraRight := cameraLeft + c.gameWidth()*c.localscl
+		cameraLeft := cam.ScreenPos[0]
+		cameraRight := cameraLeft + c.screenWidth()/cam.Scale*c.localscl
 		left, _ := c.customBounds.X.effective(cameraLeft, cameraRight)
 		return left / c.localscl
 	}
-	return sys.cam.ScreenPos[0] / c.localscl
+	return cam.ScreenPos[0] / c.localscl
 }
 
 func (c *Char) lose() bool {
@@ -6677,13 +6684,14 @@ func (c *Char) reversalDefAttr(attr int32) bool {
 }
 
 func (c *Char) rightEdge() float32 {
+	cam := sys.battleCamera()
+	cameraLeft := cam.ScreenPos[0]
+	cameraRight := cameraLeft + c.screenWidth()/cam.Scale*c.localscl
 	if c.customBounds.X.Enabled {
-		cameraLeft := sys.cam.ScreenPos[0]
-		cameraRight := cameraLeft + c.gameWidth()*c.localscl
 		_, right := c.customBounds.X.effective(cameraLeft, cameraRight)
 		return right / c.localscl
 	}
-	return sys.cam.ScreenPos[0]/c.localscl + c.gameWidth()
+	return cameraLeft/c.localscl + c.screenWidth()/cam.Scale
 }
 
 func (c *Char) roundsExisted() int32 {
@@ -6950,7 +6958,7 @@ func (c *Char) changeTagLeader(nextLeaderPN int) {
 }
 
 func (c *Char) topEdge() float32 {
-	return sys.cam.ScreenPos[1] / c.localscl
+	return sys.battleCamera().ScreenPos[1] / c.localscl
 }
 
 func (c *Char) topBoundBodyDist() float32 {
@@ -10137,11 +10145,15 @@ func (c *Char) mapSetValue(s string, mv TypedValue, scType int32) {
 	set := func(m map[string]TypedValue) {
 		m[key] = mv
 	}
-	// String operations don't exist yet, so any add touching one is a no-op
+	// Strings concatenate, like + in expressions. Adding a string to an unset map sets it
 	add := func(m map[string]TypedValue) {
 		old := m[key]
+		if mv.Type == VT_String && (old.Type == VT_String || old.Type == VT_None) {
+			m[key] = TypedValue{Type: VT_String, Str: old.Str + mv.Str}
+			return
+		}
 		if mv.Type == VT_String || old.Type == VT_String {
-			sys.appendToConsole(c.warn() + "MapAdd: cannot add string values")
+			sys.appendToConsole(c.warn() + "MapAdd: cannot add a string and a number. Use String() to convert the number")
 			return
 		}
 		// Defer to the engine's own add so int/float promotion matches expressions
@@ -10262,19 +10274,16 @@ func (c *Char) appendDialogue(s string, reset bool) {
 	c.dialogue = append(c.dialogue, s)
 }
 
-func (c *Char) appendToClipboard(pn, sn int, a ...interface{}) {
-	spl := sys.stringPool[pn].List
-	if sn >= 0 && sn < len(spl) {
-		for i, str := range strings.Split(OldSprintf(spl[sn], a...), "\n") {
-			if i == 0 && len(c.clipboardText) > 0 {
-				c.clipboardText[len(c.clipboardText)-1] += str
-			} else {
-				c.clipboardText = append(c.clipboardText, str)
-			}
+func (c *Char) appendToClipboard(format string, a ...interface{}) {
+	for i, str := range strings.Split(OldSprintf(format, a...), "\n") {
+		if i == 0 && len(c.clipboardText) > 0 {
+			c.clipboardText[len(c.clipboardText)-1] += str
+		} else {
+			c.clipboardText = append(c.clipboardText, str)
 		}
-		if len(c.clipboardText) > sys.cfg.Debug.ClipboardRows {
-			c.clipboardText = c.clipboardText[len(c.clipboardText)-sys.cfg.Debug.ClipboardRows:]
-		}
+	}
+	if len(c.clipboardText) > sys.cfg.Debug.ClipboardRows {
+		c.clipboardText = c.clipboardText[len(c.clipboardText)-sys.cfg.Debug.ClipboardRows:]
 	}
 }
 
@@ -10654,16 +10663,7 @@ func (c *Char) applyBind(bc *Char) {
 }
 
 func (c *Char) trackableByCamera() bool {
-	if c.scf(SCF_standby) {
-		return false
-	}
-	if sys.cam.View == Fighting_View {
-		return true
-	}
-	if sys.cam.View == Follow_View && c == sys.cam.FollowChar {
-		return true
-	}
-	return false
+	return !c.scf(SCF_standby)
 }
 
 func (c *Char) xScreenBound() {
@@ -10681,7 +10681,8 @@ func (c *Char) xScreenBound() {
 		}
 		left, right := c.effectiveEdges()
 		lo, hi := min+left/c.localscl, max+right/c.localscl
-		if c.customBounds.X.Enabled && c.customBounds.X.CameraBound && lo > hi {
+		manualBound := sys.cameraControl.applied && sys.cameraControl.appliedCameraBound && !c.customBounds.X.Enabled
+		if lo > hi && (c.customBounds.X.Enabled && c.customBounds.X.CameraBound || manualBound) {
 			// A body wider than the common area cannot fit at both ends
 			x = lo/2 + hi/2
 		} else {
@@ -10723,7 +10724,7 @@ func (c *Char) clampDepth(localZ float32) float32 {
 }
 
 func (c *Char) usesZScreenBound() bool {
-	return c.csf(CSF_zscreenbound) && sys.zEnabled() && sys.cam.View == Fighting_View &&
+	return c.csf(CSF_zscreenbound) && sys.zEnabled() &&
 		(!c.customBounds.Z.Enabled || c.customBounds.Z.CameraBound) &&
 		!c.csf(CSF_destroy) && !c.scf(SCF_disabled) && !c.scf(SCF_standby)
 }
@@ -13403,20 +13404,20 @@ func (c *Char) track() {
 		} else if bc != nil {
 			vel = bc.vel[0] * bc.localscl * bc.facing
 		}
-		if charleft < sys.cam.leftest {
-			sys.cam.leftest = charleft
-			sys.cam.leftestvel = vel
+		if charleft < sys.fightingCam.leftest {
+			sys.fightingCam.leftest = charleft
+			sys.fightingCam.leftestvel = vel
 		}
-		if charright > sys.cam.rightest {
-			sys.cam.rightest = charright
-			sys.cam.rightestvel = vel
+		if charright > sys.fightingCam.rightest {
+			sys.fightingCam.rightest = charright
+			sys.fightingCam.rightestvel = vel
 		}
 	}
 
 	// Y axis
 	if c.csf(CSF_movecamera_y) && !math.IsInf(float64(c.pos[1]), 0) {
-		sys.cam.highest = Min(c.pos[1]*c.localscl, sys.cam.highest)
-		sys.cam.lowest = Max(c.pos[1]*c.localscl, sys.cam.lowest)
+		sys.fightingCam.highest = Min(c.pos[1]*c.localscl, sys.fightingCam.highest)
+		sys.fightingCam.lowest = Max(c.pos[1]*c.localscl, sys.fightingCam.lowest)
 		//sys.cam.Pos[1] = 0 // This doesn't seem necessary in the current state of the code
 		// Mugen ignores characters that have infinite position
 		// https://github.com/ikemen-engine/Ikemen-GO/issues/1917
@@ -13424,14 +13425,14 @@ func (c *Char) track() {
 	// Z axis
 	if c.csf(CSF_movecamera_z) && sys.zEnabled() {
 		top, bottom := c.zScreenBodyBounds(c.pos[2])
-		sys.cam.standtop = Min(top, sys.cam.standtop)
-		sys.cam.standbottom = Max(bottom, sys.cam.standbottom)
+		sys.fightingCam.standtop = Min(top, sys.fightingCam.standtop)
+		sys.fightingCam.standbottom = Max(bottom, sys.fightingCam.standbottom)
 		var jump float32
 		if c.csf(CSF_movecamera_y) {
 			// Jumps appear scaled by depth, like the standing box
-			jump = Max(-c.pos[1]*c.localscl*c.zScale*sys.cam.BaseScale(), 0)
+			jump = Max(-c.pos[1]*c.localscl*c.zScale*sys.fightingCam.BaseScale(), 0)
 		}
-		sys.cam.jumptop = Min(top-jump, sys.cam.jumptop)
+		sys.fightingCam.jumptop = Min(top-jump, sys.fightingCam.jumptop)
 	}
 }
 

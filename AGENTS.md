@@ -53,6 +53,7 @@ Ikemen GO is an open source fighting game engine written in Go, with menus, mode
 
 - User-facing changes update the existing pages in `docs/pages/` in the same PR. Follow [docs/EDITING.md](docs/EDITING.md), including the `(nightly build only)` markers.
 - New Lua functions get an entry in `docs/pages/Lua.md`. New screenpack parameters are documented by comments in `src/resources/defaultMotif.ini`.
+- Breaking changes also go in `docs/pages/Updating-to-X.Y.md` for the version `develop` is heading to, e.g. `Updating-to-1.1.md` before 1.1. Keep them short.
 - Don't create new docs pages, READMEs, summaries or reports unless asked.
 
 ## Commits and pull requests
@@ -63,4 +64,4 @@ Ikemen GO is an open source fighting game engine written in Go, with menus, mode
 - If the change fixes a GitHub issue, write `Fixes #<issue number>` in the PR description or commit message, so the issue closes on merge.
 - Don't open a PR with code nobody has tested. The person submitting builds the engine ([BUILDING.md](BUILDING.md)), tests the change in the menus and matches it affects, and takes responsibility for it, including bugs found after merge (see Contributor Responsibilities in CONTRIBUTING.md). If that hasn't happened, stop and tell the user.
 - Branch from `develop` and open the PR against it. Release branches only take cherry-picked fixes.
-- One topic per PR. Link the related issue. Discuss major features first, on [GitHub Discussions](https://github.com/ikemen-engine/Ikemen-GO/discussions) or the [Ikemen GO Discord](https://discord.com/invite/QWxxwjE).
+- One topic per PR. Link the related issue. Discuss major features first, on [GitHub Discussions](https://github.com/ikemen-engine/Ikemen-GO/discussions) or the [Ikemen Go Dev Discord](https://discord.gg/EKJHdFdXpJ).
